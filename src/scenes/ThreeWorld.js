@@ -444,11 +444,9 @@ export class ThreeWorld {
     const flagGeo=new THREE.PlaneGeometry(.3,.15); flagGeo.translate(.15,0,0); flagGeo.rotateY(Math.PI/2);
     this.flag=new THREE.Mesh(flagGeo,new THREE.MeshBasicMaterial({color:'#e0584a',side:THREE.DoubleSide}));
     this.flag.position.set(0,1.43,.05); this.ship.add(this.flag);
-    const wakeGeo=new THREE.RingGeometry(.42,.56,24); wakeGeo.rotateX(-Math.PI/2);
-    const wake=new THREE.Mesh(wakeGeo,new THREE.MeshBasicMaterial({color:'#ffffff',transparent:true,opacity:.5,depthWrite:false}));
-    wake.position.y=.02; wake.scale.set(.85,1,1.7); this.ship.add(wake);
+    // Le bateau reste sans anneau décoratif : les vaguelettes sont dessinées séparément sur l'eau.
     // Modèle 3D du bateau : remplace le bateau procédural (conservé en secours si le chargement échoue).
-    const fallback=this.ship.children.filter(c=>c!==wake);
+    const fallback=[...this.ship.children];
     this.flag.userData.fallback=true;
     loadBoat('./assets/models/boat.glb?v=1').then(model=>{
       model.geometry.computeBoundingSphere();
@@ -458,6 +456,32 @@ export class ThreeWorld {
     this.ship.position.copy(this.tilePosition(this.state.player.q,this.state.player.r));
     this.ship.position.y=SHIP_Y; this.ship.rotation.y=this.heading;
     this.shipTarget=this.ship.position.clone(); this.scene.add(this.ship);
+    this.createShipWaves();
+  }
+  createShipWaves(){
+    // Quelques traits d'écume irréguliers : pas d'anneau ni de cercle fermé autour du navire.
+    this.shipWaves=new THREE.Group();
+    this.shipWaveDetails=[];
+    const waveMat=new THREE.LineBasicMaterial({color:'#d9fbff',transparent:true,opacity:.48,depthWrite:false});
+    const makeWave=(x,z,phase,scale=1)=>{
+      const points=[
+        new THREE.Vector3(-.25,0,-.045),
+        new THREE.Vector3(-.12,0,.025),
+        new THREE.Vector3(.02,0,.005),
+        new THREE.Vector3(.16,0,-.025),
+        new THREE.Vector3(.28,0,.035)
+      ];
+      const curve=new THREE.CatmullRomCurve3(points);
+      const line=new THREE.Line(new THREE.BufferGeometry().setFromPoints(curve.getPoints(16)),waveMat);
+      line.position.set(x,0,z); line.scale.setScalar(scale);
+      this.shipWaves.add(line); this.shipWaveDetails.push({line,phase,baseX:x,baseZ:z,scale});
+    };
+    makeWave(-.48,.28,.2,.9);
+    makeWave(.48,.22,1.7,.85);
+    makeWave(-.42,-.34,2.9,.72);
+    makeWave(.42,-.38,4.1,.78);
+    makeWave(0,.66,5.2,.72);
+    this.scene.add(this.shipWaves);
   }
   createStormEffects(){
     const positions=new Float32Array(180*6);
@@ -709,6 +733,17 @@ export class ThreeWorld {
       s.position.set(Math.sin(u*5)*.05,.95+u*.8,0); s.scale.setScalar(.7+u*1.3); s.material.opacity=.75*(1-u);
     }
     if(this.flag.parent)this.flag.rotation.y=Math.sin(t*4)*.25;
+    if(this.shipWaves){
+      this.shipWaves.position.set(this.ship.position.x,OCEAN_Y+.025,this.ship.position.z);
+      this.shipWaves.rotation.y=this.ship.rotation.y;
+      for(const w of this.shipWaveDetails){
+        const pulse=(Math.sin(t*2.1+w.phase)+1)*.5;
+        w.line.position.x=w.baseX+Math.sin(t*1.25+w.phase)*.045;
+        w.line.position.z=w.baseZ+Math.cos(t*1.1+w.phase)*.035;
+        w.line.scale.set(w.scale*(.88+pulse*.22),1,w.scale*(.9+pulse*.12));
+        w.line.material.opacity=.22+pulse*.28;
+      }
+    }
   }
   loop(){
     this.frame=requestAnimationFrame(this.loop);const t=performance.now()*.001;
