@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { loadBoat } from '../systems/boatModel.js';
 import { rollTreasure } from '../systems/Treasure.js';
 import { makeTile, axialToPixel, hexDistance, DIRECTIONS } from '../systems/HexGrid.js';
 
@@ -8,6 +9,8 @@ const HEX_SIZE = 1.12;
 const VIEW_HEIGHT = 13.8;
 const OCEAN_Y = -.42;
 const SHIP_Y = -.14;
+// Réglages du modèle 3D du bateau (orientation de la proue, taille, hauteur par rapport à l'eau).
+const BOAT_YAW = Math.PI/2, BOAT_SCALE = .8, BOAT_LIFT = .45;
 
 export class ThreeWorld {
   constructor(root, state) {
@@ -444,6 +447,14 @@ export class ThreeWorld {
     const wakeGeo=new THREE.RingGeometry(.42,.56,24); wakeGeo.rotateX(-Math.PI/2);
     const wake=new THREE.Mesh(wakeGeo,new THREE.MeshBasicMaterial({color:'#ffffff',transparent:true,opacity:.5,depthWrite:false}));
     wake.position.y=.02; wake.scale.set(.85,1,1.7); this.ship.add(wake);
+    // Modèle 3D du bateau : remplace le bateau procédural (conservé en secours si le chargement échoue).
+    const fallback=this.ship.children.filter(c=>c!==wake);
+    this.flag.userData.fallback=true;
+    loadBoat('./assets/models/boat.glb?v=1').then(model=>{
+      model.geometry.computeBoundingSphere();
+      const holder=new THREE.Group(); holder.rotation.y=BOAT_YAW; holder.scale.setScalar(BOAT_SCALE); holder.position.y=BOAT_LIFT; holder.add(model);
+      fallback.forEach(c=>this.ship.remove(c)); this.ship.add(holder); this.shipModel=holder;
+    }).catch(err=>console.warn('Bateau 3D indisponible, bateau simple conservé.',err));
     this.ship.position.copy(this.tilePosition(this.state.player.q,this.state.player.r));
     this.ship.position.y=SHIP_Y; this.ship.rotation.y=this.heading;
     this.shipTarget=this.ship.position.clone(); this.scene.add(this.ship);
@@ -697,7 +708,7 @@ export class ThreeWorld {
       const u=(t*.25+s.userData.phase)%1;
       s.position.set(Math.sin(u*5)*.05,.95+u*.8,0); s.scale.setScalar(.7+u*1.3); s.material.opacity=.75*(1-u);
     }
-    this.flag.rotation.y=Math.sin(t*4)*.25;
+    if(this.flag.parent)this.flag.rotation.y=Math.sin(t*4)*.25;
   }
   loop(){
     this.frame=requestAnimationFrame(this.loop);const t=performance.now()*.001;
