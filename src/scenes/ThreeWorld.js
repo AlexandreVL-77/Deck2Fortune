@@ -10,7 +10,7 @@ const VIEW_HEIGHT = 13.8;
 const OCEAN_Y = -.42;
 const SHIP_Y = -.14;
 // Réglages du modèle 3D du bateau (orientation de la proue, taille, hauteur par rapport à l'eau).
-const BOAT_YAW = Math.PI/2, BOAT_SCALE = .8, BOAT_LIFT = .45;
+const BOAT_YAW = Math.PI/2, BOAT_SCALE = .8, BOAT_LIFT = .34;
 
 export class ThreeWorld {
   constructor(root, state) {
@@ -758,9 +758,9 @@ export class ThreeWorld {
     if((this.state.revealedClouds?.size||0)!==this.lastRevealCount){this.lastRevealCount=this.state.revealedClouds.size;this.chunkCenter=null;this.updateChunks(true);this.updateHighlights();}
     if(!this.home)this.updateChunks();
     this.ocean.position.x=this.target.x; this.ocean.position.z=this.target.z;
-    if(!this.state.sunk)sp.y=SHIP_Y+Math.sin(t*1.45)*.045+Math.sin(t*2.2)*.008;
+    if(!this.state.sunk)sp.y=SHIP_Y+Math.sin(t*.85)*.012+Math.sin(t*1.35)*.003;
     let dh=this.heading-this.ship.rotation.y; dh=Math.atan2(Math.sin(dh),Math.cos(dh)); this.ship.rotation.y+=dh*.12;
-    this.ship.rotation.z=Math.sin(t*.72)*.04; this.ship.rotation.x=Math.sin(t*.95)*.03;
+    this.ship.rotation.z=Math.sin(t*.48)*.018; this.ship.rotation.x=Math.sin(t*.62)*.012;
     this.animateWorld(t);this.animateStorm(t,dt);this.animateSinking(t);
     if(this.home){this.target.x=this.state.camera.x||0;this.target.z=this.state.camera.z||0;}
     this.updateCamera();
