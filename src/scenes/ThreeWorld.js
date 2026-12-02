@@ -299,7 +299,17 @@ export class ThreeWorld {
     const modelName=tile.archipelagoOrigin?.model;
     if(modelName){
       const opts=modelName==='island-cove'?{scale:1.95,yaw:4*Math.PI/3,groundY:.02}:{scale:2.55,yaw:0,groundY:.02};
-      createModel(modelName,opts).then(model=>{model.position.x=cx;model.position.z=cz;group.add(model);}).catch(()=>{});
+      createModel(modelName,opts).then(model=>{
+        // Ajuste le modèle sur l'emprise réelle des cases, plutôt que sur une échelle fixe :
+        // les comptoirs (3 hexagones) et les grandes îles (7 hexagones) épousent ainsi leur grille.
+        model.updateMatrixWorld(true);
+        const targetBox=new THREE.Box3().setFromPoints(base.map(([x,z])=>new THREE.Vector3(x,0,z)));
+        const modelBox=new THREE.Box3().setFromObject(model);
+        const targetSize=targetBox.getSize(new THREE.Vector3()),modelSize=modelBox.getSize(new THREE.Vector3());
+        const fit=Math.min(targetSize.x/Math.max(.001,modelSize.x),targetSize.z/Math.max(.001,modelSize.z));
+        if(Number.isFinite(fit)&&fit>0)model.scale.multiplyScalar(fit*.985);
+        model.position.x=cx;model.position.z=cz;group.add(model);
+      }).catch(err=>console.warn('Modèle d’archipel indisponible :',modelName,err));
       return;
     }
     // Plage puis herbe : deux dalles biseautées, silhouette organique.
