@@ -7,6 +7,8 @@ import * as THREE from 'three';
  * Géométrie et matériau sont partagés entre toutes les instances d'un même modèle.
  */
 export const ANIM_TIME = { value: 0 };
+/** Traînée du vent relative au bateau (repère du modèle) : pavillon et voiles se couchent à l'opposé du mouvement. */
+export const BOAT_TRAIL = { value: new THREE.Vector3() };
 const cache = new Map();
 const AMPLITUDE = { boat: .05, palm: .035, oasis: .03, volcano: .07, cove: .03 };
 
@@ -14,21 +16,36 @@ function animatedMaterial(map, kind) {
   const mat = new THREE.MeshLambertMaterial({ map });
   const amp = AMPLITUDE[kind] ?? .03, boat = kind === 'boat';
   mat.onBeforeCompile = shader => {
-    shader.uniforms.uTime = ANIM_TIME; shader.uniforms.uAmp = { value: amp };
+    shader.uniforms.uTime = ANIM_TIME; shader.uniforms.uAmp = { value: amp }; shader.uniforms.uTrail = BOAT_TRAIL;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec4 aAnim;\nuniform float uTime;\nuniform float uAmp;\nvarying vec2 vGS;')
+      .replace('#include <common>', '#include <common>\nattribute vec4 aAnim;\nuniform float uTime;\nuniform float uAmp;\nuniform vec3 uTrail;\nvarying vec2 vGS;\nvarying float vWY;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         float ph = aAnim.y * 6.2831;
-        vGS = aAnim.zw;
         float sway = aAnim.x;
-        ${boat
-          ? 'vec3 push = normal * sin(uTime * 1.7 + ph + position.y * 5.0) * .8 + vec3(sin(uTime * 1.1 + ph), 0.0, cos(uTime * 1.3 + ph)) * .25;'
-          : 'vec3 push = vec3(sin(uTime * 1.6 + ph + position.x * 3.0), sin(uTime * 2.3 + ph) * .35, cos(uTime * 1.3 + ph + position.z * 3.0));'}
-        transformed += push * sway * uAmp;`);
+        ${boat ? `
+        vGS = vec2(0.0);
+        float flagW = aAnim.z;
+        // Voiles : se gonflent le long de la normale et se couchent dans le sens du vent relatif.
+        // Direction indépendante de la normale : les sommets des deux faces d'un tissu bougent ensemble (aucune déchirure).
+        vec3 push = vec3(sin(uTime * 1.7 + ph + position.y * 5.0), 0.0, cos(uTime * 1.3 + ph * 1.3 + position.y * 4.0)) * .55 + uTrail * .5;
+        transformed += push * sway * uAmp;
+        // Pavillon : une onde parcourt le tissu (phase = distance au mât), la pointe suit la traînée du vent.
+        float wave = sin(uTime * 7.0 - flagW * 11.0) * flagW;
+        transformed += vec3(wave * .45, cos(uTime * 6.0 - flagW * 9.0) * flagW * .3, wave) * .06 + uTrail * flagW * flagW * .75;
+        ` : `
+        vGS = aAnim.zw;
+        vec3 push = vec3(sin(uTime * 1.6 + ph + position.x * 3.0), sin(uTime * 2.3 + ph) * .35, cos(uTime * 1.3 + ph + position.z * 3.0));
+        transformed += push * sway * uAmp;`}
+        vWY = (modelMatrix * vec4(transformed, 1.0)).y;`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uTime;\nvarying vec2 vGS;')
-      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= 1.0 + vGS.y * (0.16 * sin(uTime * 3.0 + gl_FragCoord.x * .05 + gl_FragCoord.y * .04));')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(1.0, .42, .08) * vGS.x * (.55 + .45 * sin(uTime * 2.2 + gl_FragCoord.x * .02)) * .9;');
+      .replace('#include <common>', '#include <common>\nuniform float uTime;\nvarying vec2 vGS;\nvarying float vWY;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        diffuseColor.rgb *= 1.0 + vGS.y * (0.16 * sin(uTime * 3.0 + gl_FragCoord.x * .05 + gl_FragCoord.y * .04));
+        // Immersion : sous la ligne d'eau, le modèle plonge dans le lagon (teinte turquoise + assombrissement progressif).
+        float under = smoothstep(-.16, -.62, vWY);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.12, .62, .66) * dot(diffuseColor.rgb, vec3(.5)) * 1.4, under * .85);`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        ${boat ? '' : 'totalEmissiveRadiance += vec3(1.0, .42, .08) * vGS.x * (.55 + .45 * sin(uTime * 2.2 + gl_FragCoord.x * .02)) * .9;'}`);
   };
   return mat;
 }
@@ -59,7 +76,7 @@ async function parse(url) {
 
 /** Crée une instance du modèle (mesh dont la géométrie/matériau sont partagés). `scale` = unités monde par unité du modèle. */
 export async function createModel(name, { scale = 1, yaw = 0, groundY = 0, center = false } = {}) {
-  if (!cache.has(name)) cache.set(name, parse(`./assets/models/${name}.glb?v=2`));
+  if (!cache.has(name)) cache.set(name, parse(`./assets/models/${name}.glb?v=3`));
   const base = await cache.get(name);
   const mesh = new THREE.Mesh(base.geo, base.material);
   mesh.userData.sharedModel = true;
