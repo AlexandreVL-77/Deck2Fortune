@@ -14,16 +14,16 @@ void main(){
   vec2 uv = vUv;
   // Tilt-shift : le flou grandit vers le haut et le bas de l'écran (zone nette autour du bateau).
   float edge = smoothstep(.22, .62, abs(uv.y - .46));
-  vec2 r = uPx * (1.0 + edge * 3.2);
-  vec3 c = tap(uv) * .28;
-  c += (tap(uv + vec2(r.x, 0.)) + tap(uv - vec2(r.x, 0.)) + tap(uv + vec2(0., r.y)) + tap(uv - vec2(0., r.y))) * .12;
-  c += (tap(uv + r) + tap(uv - r) + tap(uv + vec2(r.x, -r.y)) + tap(uv + vec2(-r.x, r.y))) * .06;
+  vec2 r = uPx * (.65 + edge * 1.0);
+  vec3 c = tap(uv) * .64;
+  c += (tap(uv + vec2(r.x, 0.)) + tap(uv - vec2(r.x, 0.)) + tap(uv + vec2(0., r.y)) + tap(uv - vec2(0., r.y))) * .06;
+  c += (tap(uv + r) + tap(uv - r) + tap(uv + vec2(r.x, -r.y)) + tap(uv + vec2(-r.x, r.y))) * .025;
   // Halo : les hautes lumières (écume, lave, soleil) débordent doucement.
-  vec2 b = uPx * 5.0; vec3 g = vec3(0.);
+  vec2 b = uPx * 3.0; vec3 g = vec3(0.);
   g += tap(uv + vec2(b.x, 0.)) + tap(uv - vec2(b.x, 0.)) + tap(uv + vec2(0., b.y)) + tap(uv - vec2(0., b.y));
   g += tap(uv + b) + tap(uv - b) + tap(uv + vec2(b.x, -b.y)) + tap(uv + vec2(-b.x, b.y));
   g *= .125; float gl = max(max(g.r, g.g), g.b);
-  c += g * smoothstep(.62, 1.15, gl) * .38;
+  c += g * smoothstep(.70, 1.18, gl) * .14;
   // Étalonnage : ombres légèrement turquoise, lumières chaudes, saturation et contraste doux.
   float l = dot(c, vec3(.299, .587, .114));
   c = mix(c, c * vec3(.90, 1.02, 1.08), smoothstep(.45, .0, l) * .55);
