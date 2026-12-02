@@ -12,8 +12,13 @@ export const BOAT_TRAIL = { value: new THREE.Vector3() };
 const cache = new Map();
 const AMPLITUDE = { boat: .05, palm: .035, oasis: .03, volcano: .07, cove: .03 };
 
+const toonRamp = new THREE.DataTexture(new Uint8Array([105, 155, 205, 255]), 4, 1, THREE.RedFormat);
+toonRamp.minFilter = toonRamp.magFilter = THREE.NearestFilter;
+toonRamp.generateMipmaps = false;
+toonRamp.needsUpdate = true;
+
 function animatedMaterial(map, kind) {
-  const mat = new THREE.MeshLambertMaterial({ map });
+  const mat = new THREE.MeshToonMaterial({ map, gradientMap: toonRamp });
   const amp = AMPLITUDE[kind] ?? .03, boat = kind === 'boat';
   mat.onBeforeCompile = shader => {
     shader.uniforms.uTime = ANIM_TIME; shader.uniforms.uAmp = { value: amp }; shader.uniforms.uTrail = BOAT_TRAIL;
