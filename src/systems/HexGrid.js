@@ -11,6 +11,9 @@ const ISLAND_SHAPES=[
   [[0,0],[1,0],[0,1],[-1,1],[-1,0],[0,-1],[1,-1]],
   [[0,0],[1,0],[0,1],[-1,1],[-1,0],[0,-1],[2,-1]]
 ];
+// Formes fixes des îles 3D : l'archipel (7 cases) pour les grandes îles, la crique (3 cases) pour les comptoirs.
+const OASIS_SHAPE=[[0,0],[1,0],[0,1],[-1,1],[-1,0],[0,-1],[1,-1]];
+const COVE_SHAPE=[[0,0],[1,0],[0,-1]];
 function rotateAxial([q,r],turns){for(let i=0;i<turns;i++)[q,r]=[-r,q+r];return[q,r];}
 /** Un centre d'archipel n'existe que s'il est le plus "fort" dans un rayon de 5 : les îles ne se chevauchent jamais. */
 function isArchipelagoOrigin(seed,oq,or){
@@ -30,8 +33,9 @@ function findArchipelagoOrigin(seed,q,r,near){
     if(hexDistance({q:oq,r:or},{q,r})>2||!isArchipelagoOrigin(seed,oq,or))continue;
     const shapeIndex=Math.floor(hash(seed^0x51ed270b,oq,or)*ISLAND_SHAPES.length);
     const turns=Math.floor(hash(seed^0x2c1b3c6d,oq,or)*6);
-    const shape=ISLAND_SHAPES[shapeIndex].map(p=>rotateAxial(p,turns));
-    if(shape.some(([dq,dr])=>oq+dq===q&&or+dr===r))return {q:oq,r:or,shape,comptoir:hash(seed^0x7f4a7c15,oq,or)>.5};
+    const comptoir=hash(seed^0x7f4a7c15,oq,or)>.5;
+    const shape=comptoir?COVE_SHAPE:OASIS_SHAPE;void shapeIndex;void turns;void ISLAND_SHAPES;void rotateAxial;
+    if(shape.some(([dq,dr])=>oq+dq===q&&or+dr===r))return {q:oq,r:or,shape,comptoir,model:comptoir?'island-cove':'island-oasis'};
   }
   return null;
 }
