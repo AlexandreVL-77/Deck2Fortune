@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { loadBoat } from '../systems/boatModel.js';
+import { createModel, ANIM_TIME } from '../systems/models3d.js';
 import { rollTreasure } from '../systems/Treasure.js';
 import { makeTile, axialToPixel, hexDistance, DIRECTIONS } from '../systems/HexGrid.js';
 
@@ -128,6 +128,7 @@ export class ThreeWorld {
     ]);
     const geometries=new Set(),materials=new Set();
     group.traverse(object=>{
+      if(object.userData?.sharedModel)return;
       if(object.geometry&&!sharedGeometries.has(object.geometry))geometries.add(object.geometry);
       const list=Array.isArray(object.material)?object.material:[object.material];
       for(const material of list)if(material&&!sharedMaterials.has(material))materials.add(material);
@@ -151,9 +152,9 @@ export class ThreeWorld {
         const base=new THREE.Mesh(this.baseGeo,this.waterMat);base.position.y=-.29;base.receiveShadow=true;base.userData.tile=data;tileGroup.add(base);
         this.tiles.push(base);this.tileByKey.set(this.key(q,r),{data,group:tileGroup,base});
         const ring=new THREE.Mesh(this.ringGeo,this.ringMat);ring.position.y=-.175;tileGroup.add(ring);
-        if(data.kind==='island')this.addIsland(tileGroup,data);
+        if(data.kind==='island')this.addModelOr(tileGroup,'island-palm',{scale:1.16,yaw:Math.PI/2,groundY:.02},()=>this.addIsland(tileGroup,data),data);
         if(data.kind==='archipelago'&&data.archipelagoOrigin)this.ensureArchipelago(data);
-        if(data.kind==='volcano')this.addVolcano(tileGroup,data);
+        if(data.kind==='volcano')this.addModelOr(tileGroup,'island-volcano',{scale:1.12,groundY:.02},()=>this.addVolcano(tileGroup,data),data);
         if(data.kind==='storm')this.addCloud(tileGroup,data);
         group.add(tileGroup);
       }
@@ -196,6 +197,11 @@ export class ThreeWorld {
   addFoam(group,tile){
     const foam=new THREE.Mesh(this.foamGeo,this.foamMat);
     foam.position.y=-.17; foam.userData.phase=tile.q+tile.r*.7; group.add(foam); this.foams.push(foam);
+  }
+  /** Pose un modèle 3D animé sur une tuile ; en cas d'échec de chargement, on construit l'île procédurale. */
+  addModelOr(group,name,opts,fallback,tile){
+    if(tile)this.addFoam(group,tile);
+    createModel(name,opts).then(model=>{group.add(model);}).catch(()=>fallback());
   }
   addIsland(group,tile){
     // Tout reste dans un rayon < .85 : pas de débordement sur les cases voisines
@@ -276,6 +282,13 @@ export class ThreeWorld {
     const foamGeo=new THREE.ShapeGeometry(foamShape);foamGeo.rotateX(-Math.PI/2);
     const foam=new THREE.Mesh(foamGeo,this.foamMat);foam.position.set(cx,-.2,cz);foam.userData.phase=tile.q+tile.r*.7;
     foam.geometry.translate(-cx,0,-cz);group.add(foam);this.foams.push(foam);
+    // Île 3D (grande île / comptoir) : le modèle remplace dalles, relief et décors ; l'écume reste.
+    const modelName=tile.archipelagoOrigin?.model;
+    if(modelName){
+      const opts=modelName==='island-cove'?{scale:2.3,yaw:4*Math.PI/3,groundY:.02}:{scale:3.06,yaw:0,groundY:.02};
+      createModel(modelName,opts).then(model=>{model.position.x=cx;model.position.z=cz;group.add(model);}).catch(()=>{});
+      return;
+    }
     // Plage puis herbe : deux dalles biseautées, silhouette organique.
     const sandPts=this.offsetOutline(base,.28,2),grassPts=this.offsetOutline(base,.58,2),hillPts=this.offsetOutline(base,.95,1);
     land.add(slab(sandPts,.20,.05,-.22,this.material('#f1d79e',true)));
@@ -448,10 +461,8 @@ export class ThreeWorld {
     // Modèle 3D du bateau : remplace le bateau procédural (conservé en secours si le chargement échoue).
     const fallback=[...this.ship.children];
     this.flag.userData.fallback=true;
-    loadBoat('./assets/models/boat.glb?v=1').then(model=>{
-      model.geometry.computeBoundingSphere();
-      const holder=new THREE.Group(); holder.rotation.y=BOAT_YAW; holder.scale.setScalar(BOAT_SCALE); holder.position.y=BOAT_LIFT; holder.add(model);
-      fallback.forEach(c=>this.ship.remove(c)); this.ship.add(holder); this.shipModel=holder;
+    createModel('boat',{scale:BOAT_SCALE,yaw:BOAT_YAW,groundY:BOAT_LIFT,center:true}).then(model=>{
+      fallback.forEach(c=>this.ship.remove(c)); this.ship.add(model); this.shipModel=model;
     }).catch(err=>console.warn('Bateau 3D indisponible, bateau simple conservé.',err));
     this.ship.position.copy(this.tilePosition(this.state.player.q,this.state.player.r));
     this.ship.position.y=SHIP_Y; this.ship.rotation.y=this.heading;
@@ -761,6 +772,7 @@ export class ThreeWorld {
     if(!this.state.sunk)sp.y=SHIP_Y+Math.sin(t*.85)*.012+Math.sin(t*1.35)*.003;
     let dh=this.heading-this.ship.rotation.y; dh=Math.atan2(Math.sin(dh),Math.cos(dh)); this.ship.rotation.y+=dh*.12;
     this.ship.rotation.z=Math.sin(t*.48)*.018; this.ship.rotation.x=Math.sin(t*.62)*.012;
+    ANIM_TIME.value=t;
     this.animateWorld(t);this.animateStorm(t,dt);this.animateSinking(t);
     if(this.home){this.target.x=this.state.camera.x||0;this.target.z=this.state.camera.z||0;}
     this.updateCamera();
