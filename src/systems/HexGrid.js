@@ -13,7 +13,8 @@ const ISLAND_SHAPES=[
 ];
 // Formes fixes des îles 3D : l'archipel (7 cases) pour les grandes îles, la crique (3 cases) pour les comptoirs.
 const OASIS_SHAPE=[[0,0],[1,0],[0,1],[-1,1],[-1,0],[0,-1],[1,-1]];
-const COVE_SHAPE=[[0,0],[1,0],[0,-1]];
+// Comptoirs et grandes îles occupent tous deux un archipel compact de 7 hexagones : 1 centre + 6 voisins.
+const COVE_SHAPE=[[0,0],[1,0],[0,1],[-1,1],[-1,0],[0,-1],[1,-1]];
 function rotateAxial([q,r],turns){for(let i=0;i<turns;i++)[q,r]=[-r,q+r];return[q,r];}
 /** Un centre d'archipel n'existe que s'il est le plus "fort" dans un rayon de 5 : les îles ne se chevauchent jamais. */
 function isArchipelagoOrigin(seed,oq,or){
