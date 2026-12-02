@@ -11,7 +11,7 @@ const VIEW_HEIGHT = 13.8;
 const OCEAN_Y = -.42;
 const SHIP_Y = -.14;
 // Réglages du modèle 3D du bateau (orientation de la proue, taille, hauteur par rapport à l'eau).
-const BOAT_YAW = Math.PI/2, BOAT_SCALE = .8, BOAT_LIFT = .34;
+const BOAT_YAW = Math.PI/2, BOAT_SCALE = .8, BOAT_LIFT = .48;
 
 export class ThreeWorld {
   constructor(root, state) {
@@ -95,8 +95,8 @@ export class ThreeWorld {
       shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nuniform float uTime;\nvarying vec2 vWP;').replace('#include <color_fragment>',`#include <color_fragment>
         float b1=sin(vWP.x*1.15+uTime*.7+sin(vWP.y*.8+uTime*.45)*1.6)*sin(vWP.y*1.05-uTime*.55+sin(vWP.x*.65)*1.3);
         float b2=sin((vWP.x+vWP.y)*2.3+uTime*1.3+sin(vWP.y*1.7)*2.2)*sin((vWP.x-vWP.y)*1.9-uTime*.9+sin(vWP.x*1.3)*2.2);
-        diffuseColor.rgb+=vec3(.16,.24,.22)*smoothstep(.52,.9,b1)+vec3(.30,.34,.30)*smoothstep(.93,.995,b2)*.8;
-        diffuseColor.rgb*=.94+.10*sin(vWP.x*.22+vWP.y*.17+uTime*.15);`);
+        diffuseColor.rgb+=vec3(.07,.11,.10)*smoothstep(.60,.94,b1)+vec3(.12,.15,.13)*smoothstep(.96,.999,b2)*.45;
+        diffuseColor.rgb*=.985+.035*sin(vWP.x*.22+vWP.y*.17+uTime*.15);`);
     };
     this.ocean=new THREE.Mesh(geo,oceanMat);
     this.ocean.position.y=OCEAN_Y; this.ocean.receiveShadow=true; this.scene.add(this.ocean);
@@ -396,7 +396,7 @@ export class ThreeWorld {
     const lava=new THREE.Mesh(new THREE.CircleGeometry(.17,9),new THREE.MeshBasicMaterial({color:'#ff884a'}));
     lava.rotation.x=-Math.PI/2; lava.position.y=.885; group.add(lava);
     for(let i=0;i<3;i++){
-      const puff=new THREE.Mesh(new THREE.SphereGeometry(.13,8,6),new THREE.MeshBasicMaterial({color:'#ffffff',transparent:true,depthWrite:false}));
+      const puff=new THREE.Mesh(new THREE.SphereGeometry(.13,10,8),new THREE.MeshBasicMaterial({color:'#c7c9c5',transparent:true,opacity:0,depthWrite:false}));
       puff.userData.phase=i/3; group.add(puff); this.smokes.push(puff);
     }
   }
@@ -604,8 +604,8 @@ export class ThreeWorld {
     this.highlightGroup=new THREE.Group(); this.scene.add(this.highlightGroup);
     this.hlRingGeo=this.flatHex(new THREE.RingGeometry(HEX_SIZE*.80,HEX_SIZE*.94,6,1));
     this.hlFillGeo=this.flatHex(new THREE.CircleGeometry(HEX_SIZE*.94,6));
-    this.hlRingMat=new THREE.MeshBasicMaterial({color:'#fff3b0',transparent:true,opacity:.9,depthWrite:false,depthTest:false});
-    this.hlFillMat=new THREE.MeshBasicMaterial({color:'#ffe38a',transparent:true,opacity:.25,depthWrite:false,depthTest:false});
+    this.hlRingMat=new THREE.MeshBasicMaterial({color:'#fff3b0',transparent:true,opacity:.82,depthWrite:false,depthTest:true});
+    this.hlFillMat=new THREE.MeshBasicMaterial({color:'#ffe38a',transparent:true,opacity:.20,depthWrite:false,depthTest:true});
   }
   updateHighlights(){
     this.highlightGroup.clear();
@@ -616,7 +616,7 @@ export class ThreeWorld {
       const pos=this.tilePosition(q,r);
       const fill=new THREE.Mesh(this.hlFillGeo,this.hlFillMat); fill.position.set(pos.x,-.165,pos.z);
       const ring=new THREE.Mesh(this.hlRingGeo,this.hlRingMat); ring.position.set(pos.x,-.16,pos.z);
-      fill.renderOrder=20;ring.renderOrder=21;this.highlightGroup.add(fill,ring);
+      fill.renderOrder=2;ring.renderOrder=3;this.highlightGroup.add(fill,ring);
     }
   }
   setHome(value){
@@ -742,7 +742,7 @@ export class ThreeWorld {
   }
   animateWorld(t){
     const a=this.ocean.geometry.attributes.position,b=this.oceanBase;
-    for(let i=0;i<a.count;i++){const x=b[i*3],z=b[i*3+2];a.array[i*3+1]=Math.sin(x*.55+t*.9)*.055+Math.cos(z*.7+t*.7)*.045;}
+    for(let i=0;i<a.count;i++){const x=b[i*3],z=b[i*3+2];a.array[i*3+1]=Math.sin(x*.55+t*.9)*.022+Math.cos(z*.7+t*.7)*.018;}
     a.needsUpdate=true;
     for(const c of this.crests){const s=Math.sin(t*.8+c.userData.phase);c.material.opacity=.14+.12*s;c.position.y=-.3+s*.01;}
     this.foamMat.opacity=.5+.15*Math.sin(t*1.5);
@@ -753,8 +753,12 @@ export class ThreeWorld {
       c.userData.bolt.visible=((t+p)%4.5)<.14;
     }
     for(const s of this.smokes){
-      const u=(t*.25+s.userData.phase)%1;
-      s.position.set(Math.sin(u*5)*.05,.95+u*.8,0); s.scale.setScalar(.7+u*1.3); s.material.opacity=.75*(1-u);
+      // Chaque volute monte lentement, dérive avec le vent et disparaît avant de recommencer.
+      const u=(t*.16+s.userData.phase)%1,fade=Math.sin(Math.PI*u);
+      const drift=Math.sin(t*.55+s.userData.phase*6.283)*(.035+u*.12);
+      s.position.set(drift,.98+u*.82,Math.cos(t*.42+s.userData.phase*6.283)*(.025+u*.07));
+      s.scale.setScalar(.42+u*.95);
+      s.material.opacity=.24*fade*fade;
     }
     if(this.flag.parent)this.flag.rotation.y=Math.sin(t*4)*.25;
     if(this.shipWaves){
