@@ -298,17 +298,31 @@ export class ThreeWorld {
     // Île 3D (grande île / comptoir) : le modèle remplace dalles, relief et décors ; l'écume reste.
     const modelName=tile.archipelagoOrigin?.model;
     if(modelName){
-      const opts=modelName==='island-cove'?{scale:1.95,yaw:4*Math.PI/3,groundY:.02}:{scale:2.55,yaw:0,groundY:.02};
-      createModel(modelName,opts).then(model=>{
-        // Ajuste le modèle sur l'emprise réelle des cases, plutôt que sur une échelle fixe :
-        // les comptoirs (3 hexagones) et les grandes îles (7 hexagones) épousent ainsi leur grille.
+      const isOutpost=modelName==='island-cove';
+      createModel(modelName,{scale:1,yaw:isOutpost?4*Math.PI/3:0,groundY:0}).then(model=>{
+        // Calage sur la vraie emprise de l'union des hexagones.
+        // On centre le volume du GLB sur le centre géométrique de la forme (pas sur le centre moyen des cases),
+        // puis on aligne sa base au niveau du sol : cela évite le décalage visible sur les comptoirs.
         model.updateMatrixWorld(true);
-        const targetBox=new THREE.Box3().setFromPoints(base.map(([x,z])=>new THREE.Vector3(x,0,z)));
-        const modelBox=new THREE.Box3().setFromObject(model);
-        const targetSize=targetBox.getSize(new THREE.Vector3()),modelSize=modelBox.getSize(new THREE.Vector3());
-        const fit=Math.min(targetSize.x/Math.max(.001,modelSize.x),targetSize.z/Math.max(.001,modelSize.z));
-        if(Number.isFinite(fit)&&fit>0)model.scale.multiplyScalar(fit*.985);
-        model.position.x=cx;model.position.z=cz;group.add(model);
+        const targetBox=new THREE.Box3();
+        for(const [x,z] of base)targetBox.expandByPoint(new THREE.Vector3(x,0,z));
+        const sourceBox=new THREE.Box3().setFromObject(model);
+        const targetSize=targetBox.getSize(new THREE.Vector3());
+        const sourceSize=sourceBox.getSize(new THREE.Vector3());
+        const fitX=targetSize.x/Math.max(.001,sourceSize.x);
+        const fitZ=targetSize.z/Math.max(.001,sourceSize.z);
+        // Le comptoir remplit presque entièrement ses 3 cases ; l'île de 7 cases est encore plus imposante.
+        const fit=Math.min(fitX,fitZ)*(isOutpost?1.06:1.10);
+        if(Number.isFinite(fit)&&fit>0)model.scale.multiplyScalar(fit);
+        model.updateMatrixWorld(true);
+        const fittedBox=new THREE.Box3().setFromObject(model);
+        const targetCenter=targetBox.getCenter(new THREE.Vector3());
+        const modelCenter=fittedBox.getCenter(new THREE.Vector3());
+        model.position.x+=targetCenter.x-modelCenter.x;
+        model.position.z+=targetCenter.z-modelCenter.z;
+        model.position.y+=.025-fittedBox.min.y;
+        model.updateMatrixWorld(true);
+        group.add(model);
       }).catch(err=>console.warn('Modèle d’archipel indisponible :',modelName,err));
       return;
     }
