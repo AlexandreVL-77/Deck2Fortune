@@ -42,7 +42,11 @@ sway = np.zeros(len(P2)); glow = np.zeros(len(P2)); shim = np.zeros(len(P2))
 green = (g > r*1.08) & (g > bl*1.25) & (luma > 40); orange = (r > 170) & (g > 50) & (g < 190) & (bl < 100) & (r > g*1.25); blue = (bl > r+35) & (bl > g*.8) & (luma > 90)
 rise = np.clip((y-ground-.10)/max(.25, (y1-ground)*.5), 0, 1)
 if a.kind == 'boat':
-    sail = (luma < 95) & (bl > r*.85) & (hh > .30); sway = np.where(sail, 1.0, 0.0)
+    sail = (luma < 95) & (bl > r*.85) & (hh > .30); flag = sail & (hh > .82)
+    sway = np.where(sail & ~flag, 1.0, 0.0)
+    # Pavillon : poids 0 (accroché au mât) -> 1 (pointe) selon la distance au mât, stocké dans le canal « lueur ».
+    fx = P2[flag, 0]; x0, x1 = fx.min(), fx.max(); tip = (x1-P2[:, 0])/(x1-x0+1e-9)   # le mât est du côté x max
+    glow = np.where(flag, np.clip(tip, .02, 1), 0.0)
 elif a.kind in ('palm', 'oasis', 'cove'):
     sway = np.where(green, rise, 0.0); shim = np.where(blue, 1.0, 0.0)
     if a.kind == 'cove': sway = np.maximum(sway, np.where((r > 140) & (g < 80) & (bl < 80) & (hh > .8), 1.0, 0.0))
@@ -50,7 +54,7 @@ elif a.kind == 'volcano':
     sway = np.where(green, rise, 0.0); glow = np.where(orange, 1.0, 0.0)
     smoke = (luma < 95) & (hh > .78); sway = np.maximum(sway, np.where(smoke, 1.0, 0.0))
 print('sway', int((sway > .1).sum()), 'glow', int((glow > .1).sum()), 'shim', int((shim > .1).sum()), 'ground', ground)
-ph = ((np.floor(P2[:, 0]*5)*0.37 + np.floor(P2[:, 2]*5)*0.61) % 1.0)
+ph = (P2[:, 0]*.9 + P2[:, 2]*1.3) % 1.0   # phase continue dans l'espace (pas de déchirure entre sommets voisins)
 anim = np.stack([sway, ph, glow, shim], 1); anim = np.round(np.clip(anim, 0, 1)*255).astype('u1')
 # 4. texture + quantification
 img.thumbnail((a.tex, a.tex)); jb = io.BytesIO(); img.save(jb, 'JPEG', quality=84); jb = jb.getvalue()

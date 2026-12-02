@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { createModel, ANIM_TIME } from '../systems/models3d.js';
+import { PostFx } from '../systems/postFx.js';
+import { createModel, ANIM_TIME, BOAT_TRAIL } from '../systems/models3d.js';
 import { rollTreasure } from '../systems/Treasure.js';
 import { makeTile, axialToPixel, hexDistance, DIRECTIONS } from '../systems/HexGrid.js';
 
@@ -32,6 +33,7 @@ export class ThreeWorld {
     this.renderer.shadowMap.type=THREE.PCFSoftShadowMap;
     this.renderer.outputColorSpace=THREE.SRGBColorSpace;
     this.renderer.toneMapping=THREE.NeutralToneMapping;
+    this.post=new PostFx(this.renderer);
     this.renderer.toneMappingExposure=1;
     this.renderer.domElement.style.touchAction='none';
     root.appendChild(this.renderer.domElement);
@@ -85,7 +87,18 @@ export class ThreeWorld {
     const geo=new THREE.PlaneGeometry(90,90,54,54); geo.rotateX(-Math.PI/2);
     this.oceanBase=geo.attributes.position.array.slice();
     geo.attributes.position.setUsage(THREE.DynamicDrawUsage);
-    this.ocean=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color:'#3fb8c4',roughness:.55,metalness:0,flatShading:true}));
+    const oceanMat=new THREE.MeshStandardMaterial({color:'#3fb8c4',roughness:.55,metalness:0,flatShading:true});
+    oceanMat.onBeforeCompile=shader=>{
+      // Eau stylisée : bandes de lumière qui glissent (reflets de vagues) + éclats de soleil, en espace monde.
+      shader.uniforms.uTime=ANIM_TIME;
+      shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying vec2 vWP;').replace('#include <begin_vertex>','#include <begin_vertex>\nvWP=(modelMatrix*vec4(transformed,1.0)).xz;');
+      shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nuniform float uTime;\nvarying vec2 vWP;').replace('#include <color_fragment>',`#include <color_fragment>
+        float b1=sin(vWP.x*1.15+uTime*.7+sin(vWP.y*.8+uTime*.45)*1.6)*sin(vWP.y*1.05-uTime*.55+sin(vWP.x*.65)*1.3);
+        float b2=sin((vWP.x+vWP.y)*2.3+uTime*1.3+sin(vWP.y*1.7)*2.2)*sin((vWP.x-vWP.y)*1.9-uTime*.9+sin(vWP.x*1.3)*2.2);
+        diffuseColor.rgb+=vec3(.16,.24,.22)*smoothstep(.52,.9,b1)+vec3(.30,.34,.30)*smoothstep(.93,.995,b2)*.8;
+        diffuseColor.rgb*=.94+.10*sin(vWP.x*.22+vWP.y*.17+uTime*.15);`);
+    };
+    this.ocean=new THREE.Mesh(geo,oceanMat);
     this.ocean.position.y=OCEAN_Y; this.ocean.receiveShadow=true; this.scene.add(this.ocean);
     // Petits arcs d'écume qui scintillent
     const crestGeo=new THREE.RingGeometry(.40,.46,18,1,0,2.1); crestGeo.rotateX(-Math.PI/2);
@@ -152,9 +165,9 @@ export class ThreeWorld {
         const base=new THREE.Mesh(this.baseGeo,this.waterMat);base.position.y=-.29;base.receiveShadow=true;base.userData.tile=data;tileGroup.add(base);
         this.tiles.push(base);this.tileByKey.set(this.key(q,r),{data,group:tileGroup,base});
         const ring=new THREE.Mesh(this.ringGeo,this.ringMat);ring.position.y=-.175;tileGroup.add(ring);
-        if(data.kind==='island')this.addModelOr(tileGroup,'island-palm',{scale:1.16,yaw:Math.PI/2,groundY:.02},()=>this.addIsland(tileGroup,data),data);
+        if(data.kind==='island')this.addModelOr(tileGroup,'island-palm',{scale:.84,yaw:Math.PI/2,groundY:.02},()=>this.addIsland(tileGroup,data),data);
         if(data.kind==='archipelago'&&data.archipelagoOrigin)this.ensureArchipelago(data);
-        if(data.kind==='volcano')this.addModelOr(tileGroup,'island-volcano',{scale:1.12,groundY:.02},()=>this.addVolcano(tileGroup,data),data);
+        if(data.kind==='volcano')this.addModelOr(tileGroup,'island-volcano',{scale:.86,groundY:.02},()=>this.addVolcano(tileGroup,data),data);
         if(data.kind==='storm')this.addCloud(tileGroup,data);
         group.add(tileGroup);
       }
@@ -285,7 +298,7 @@ export class ThreeWorld {
     // Île 3D (grande île / comptoir) : le modèle remplace dalles, relief et décors ; l'écume reste.
     const modelName=tile.archipelagoOrigin?.model;
     if(modelName){
-      const opts=modelName==='island-cove'?{scale:2.3,yaw:4*Math.PI/3,groundY:.02}:{scale:3.06,yaw:0,groundY:.02};
+      const opts=modelName==='island-cove'?{scale:1.95,yaw:4*Math.PI/3,groundY:.02}:{scale:2.55,yaw:0,groundY:.02};
       createModel(modelName,opts).then(model=>{model.position.x=cx;model.position.z=cz;group.add(model);}).catch(()=>{});
       return;
     }
@@ -591,8 +604,8 @@ export class ThreeWorld {
     this.highlightGroup=new THREE.Group(); this.scene.add(this.highlightGroup);
     this.hlRingGeo=this.flatHex(new THREE.RingGeometry(HEX_SIZE*.80,HEX_SIZE*.94,6,1));
     this.hlFillGeo=this.flatHex(new THREE.CircleGeometry(HEX_SIZE*.94,6));
-    this.hlRingMat=new THREE.MeshBasicMaterial({color:'#fff3b0',transparent:true,opacity:.9,depthWrite:false});
-    this.hlFillMat=new THREE.MeshBasicMaterial({color:'#ffe38a',transparent:true,opacity:.25,depthWrite:false});
+    this.hlRingMat=new THREE.MeshBasicMaterial({color:'#fff3b0',transparent:true,opacity:.9,depthWrite:false,depthTest:false});
+    this.hlFillMat=new THREE.MeshBasicMaterial({color:'#ffe38a',transparent:true,opacity:.25,depthWrite:false,depthTest:false});
   }
   updateHighlights(){
     this.highlightGroup.clear();
@@ -603,7 +616,7 @@ export class ThreeWorld {
       const pos=this.tilePosition(q,r);
       const fill=new THREE.Mesh(this.hlFillGeo,this.hlFillMat); fill.position.set(pos.x,-.165,pos.z);
       const ring=new THREE.Mesh(this.hlRingGeo,this.hlRingMat); ring.position.set(pos.x,-.16,pos.z);
-      this.highlightGroup.add(fill,ring);
+      fill.renderOrder=20;ring.renderOrder=21;this.highlightGroup.add(fill,ring);
     }
   }
   setHome(value){
@@ -698,7 +711,7 @@ export class ThreeWorld {
     const w=this.root.clientWidth,h=this.root.clientHeight;if(!w||!h)return;
     const aspect=w/h,halfH=this.viewHeight/2,halfW=halfH*aspect;
     this.camera.left=-halfW;this.camera.right=halfW;this.camera.top=halfH;this.camera.bottom=-halfH;
-    this.camera.updateProjectionMatrix();this.renderer.setSize(w,h,false);this.updateCamera();
+    this.camera.updateProjectionMatrix();this.renderer.setSize(w,h,false);this.post&&this.post.setSize(w,h);this.updateCamera();
   }
   animateStorm(t,dt){
     const active=this.state.inStorm&&!this.state.sunk;
@@ -759,7 +772,7 @@ export class ThreeWorld {
   loop(){
     this.frame=requestAnimationFrame(this.loop);const t=performance.now()*.001;
     const dt=this.lastFrameTime?Math.min(.05,t-this.lastFrameTime):0;this.lastFrameTime=t;
-    const sp=this.ship.position;
+    const sp=this.ship.position,px=sp.x,pz=sp.z,pry=this.ship.rotation.y;
     sp.x+=(this.shipTarget.x-sp.x)*.075; sp.z+=(this.shipTarget.z-sp.z)*.075;
     if(!this.home){
       const followTarget=new THREE.Vector3(sp.x+this.cameraPanOffset.x,0,sp.z+this.cameraPanOffset.z);
@@ -773,9 +786,18 @@ export class ThreeWorld {
     let dh=this.heading-this.ship.rotation.y; dh=Math.atan2(Math.sin(dh),Math.cos(dh)); this.ship.rotation.y+=dh*.12;
     this.ship.rotation.z=Math.sin(t*.48)*.018; this.ship.rotation.x=Math.sin(t*.62)*.012;
     ANIM_TIME.value=t;
+    if(dt>0){
+      // Vent relatif : brise légère + opposé du déplacement + retard du pavillon dans les virages.
+      const vx=(sp.x-px)/dt,vz=(sp.z-pz)/dt;let dy=this.ship.rotation.y-pry;dy=Math.atan2(Math.sin(dy),Math.cos(dy));const yawRate=dy/dt;
+      const wx=-vx*.16+Math.sin(t*.5)*.05+.10,wz=-vz*.16+Math.cos(t*.4)*.04-.05;
+      const th=-(this.ship.rotation.y+BOAT_YAW),c=Math.cos(th),sn=Math.sin(th);
+      let lx=wx*c+wz*sn,lz=-wx*sn+wz*c;lz+=-yawRate*.10;lx+=yawRate*.03;
+      const k=Math.min(1,dt*5),T=BOAT_TRAIL.value,m=Math.hypot(lx,lz),lim=.34,f=m>lim?lim/m:1;
+      T.x+=(lx*f-T.x)*k;T.z+=(lz*f-T.z)*k;T.y=0;
+    }
     this.animateWorld(t);this.animateStorm(t,dt);this.animateSinking(t);
     if(this.home){this.target.x=this.state.camera.x||0;this.target.z=this.state.camera.z||0;}
     this.updateCamera();
-    this.renderer.render(this.scene,this.camera);
+    this.post.render(this.scene,this.camera,t);
   }
 }
