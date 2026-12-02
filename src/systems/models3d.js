@@ -23,7 +23,7 @@ function animatedMaterial(map, kind) {
   mat.onBeforeCompile = shader => {
     shader.uniforms.uTime = ANIM_TIME; shader.uniforms.uAmp = { value: amp }; shader.uniforms.uTrail = BOAT_TRAIL;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec4 aAnim;\nuniform float uTime;\nuniform float uAmp;\nuniform vec3 uTrail;\nvarying vec2 vGS;\nvarying float vWY;')
+      .replace('#include <common>', '#include <common>\nattribute vec4 aAnim;\nuniform float uTime;\nuniform float uAmp;\nuniform vec3 uTrail;\nvarying vec2 vGS;\n')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         float ph = aAnim.y * 6.2831;
         float sway = aAnim.x;
@@ -41,14 +41,12 @@ function animatedMaterial(map, kind) {
         vGS = aAnim.zw;
         vec3 push = vec3(sin(uTime * 1.6 + ph + position.x * 3.0), sin(uTime * 2.3 + ph) * .35, cos(uTime * 1.3 + ph + position.z * 3.0));
         transformed += push * sway * uAmp;`}
-        vWY = (modelMatrix * vec4(transformed, 1.0)).y;`);
+`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uTime;\nvarying vec2 vGS;\nvarying float vWY;')
+      .replace('#include <common>', '#include <common>\nuniform float uTime;\nvarying vec2 vGS;\n')
       .replace('#include <color_fragment>', `#include <color_fragment>
         diffuseColor.rgb *= 1.0 + vGS.y * (0.16 * sin(uTime * 3.0 + gl_FragCoord.x * .05 + gl_FragCoord.y * .04));
-        // Immersion : sous la ligne d'eau, le modèle plonge dans le lagon (teinte turquoise + assombrissement progressif).
-        float under = smoothstep(-.16, -.62, vWY);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.12, .62, .66) * dot(diffuseColor.rgb, vec3(.5)) * 1.4, under * .85);`)
+`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         ${boat ? '' : 'totalEmissiveRadiance += vec3(1.0, .42, .08) * vGS.x * (.55 + .45 * sin(uTime * 2.2 + gl_FragCoord.x * .02)) * .9;'}`);
   };
